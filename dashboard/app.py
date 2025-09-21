@@ -11,6 +11,7 @@ import json
 from datetime import datetime
 
 from price_monitor.price_tracker import PriceTracker
+from utils.logger import get_metrics, log_api_request
 
 def create_app(settings) -> FastAPI:
     app = FastAPI(title="Deal Finder Dashboard", version="1.0.0")
@@ -128,19 +129,45 @@ def create_app(settings) -> FastAPI:
             "categories": sorted(list(categories))
         }
     
+    @app.get("/api/metrics")
+    async def get_system_metrics():
+        """API endpoint para métricas do sistema de scraping"""
+        import time
+        start_time = time.time()
+        
+        try:
+            metrics = get_metrics()
+            duration = time.time() - start_time
+            log_api_request("/api/metrics", "GET", 200, duration=duration)
+            return metrics
+        except Exception as e:
+            duration = time.time() - start_time
+            log_api_request("/api/metrics", "GET", 500, duration=duration, error=str(e))
+            return {"error": str(e)}
+    
     @app.get("/api/stats")
     async def get_stats():
         """API endpoint para estatísticas gerais"""
-        deals_today = price_tracker.get_recent_deals(24)
-        deals_week = price_tracker.get_recent_deals(168)  # 7 dias
+        import time
+        start_time = time.time()
         
-        stats = {
-            "deals_today": len(deals_today),
-            "deals_week": len(deals_week),
-            "avg_discount_today": sum(d['discount_percentage'] for d in deals_today) / len(deals_today) if deals_today else 0,
-            "best_deal_today": max(deals_today, key=lambda x: x['discount_percentage']) if deals_today else None
-        }
-        
-        return stats
+        try:
+            deals_today = price_tracker.get_recent_deals(24)
+            deals_week = price_tracker.get_recent_deals(168)  # 7 dias
+            
+            stats = {
+                "deals_today": len(deals_today),
+                "deals_week": len(deals_week),
+                "avg_discount_today": sum(d['discount_percentage'] for d in deals_today) / len(deals_today) if deals_today else 0,
+                "best_deal_today": max(deals_today, key=lambda x: x['discount_percentage']) if deals_today else None
+            }
+            
+            duration = time.time() - start_time
+            log_api_request("/api/stats", "GET", 200, duration=duration)
+            return stats
+        except Exception as e:
+            duration = time.time() - start_time
+            log_api_request("/api/stats", "GET", 500, duration=duration, error=str(e))
+            return {"error": str(e)}
     
     return app

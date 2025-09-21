@@ -12,6 +12,7 @@ from scrapers.magazineluiza_scraper import MagazineLuizaScraper
 from scrapers.casasbahia_scraper import CasasBahiaScraper
 from scrapers.submarino_scraper import SubmarinoScraper
 from scrapers.americanas_scraper import AmericanasScraper
+from utils.logger import log_products_found, log_error, get_metrics
 
 class ScraperManager:
     def __init__(self, settings):
@@ -53,12 +54,16 @@ class ScraperManager:
                 try:
                     products = await scraper.search_products(term)
                     all_products.extend(products)
+                    
+                    # Log dos produtos encontrados
+                    log_products_found(scraper_name, term, len(products))
                     print(f"  {term}: {len(products)} produtos encontrados")
                     
                     # Delay entre buscas
                     await asyncio.sleep(2)
                     
                 except Exception as e:
+                    log_error(e, f"Scraper {scraper_name}", search_term=term)
                     print(f"Erro no scraper {scraper_name} para '{term}': {e}")
         
         return all_products

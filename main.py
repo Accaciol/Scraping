@@ -13,6 +13,7 @@ from price_monitor.price_tracker import PriceTracker
 from notifications.notifier import Notifier
 from dashboard.app import create_app
 from config.settings import Settings
+from utils.logger import log_deals_detected, log_error, get_metrics, deal_finder_logger
 
 class DealFinder:
     def __init__(self):
@@ -25,20 +26,34 @@ class DealFinder:
         """Executa uma varredura única por promoções"""
         print(f"[{datetime.now()}] Iniciando busca por promoções...")
         
-        # Executa scrapers
-        products = await self.scraper_manager.scrape_all_sites()
-        print(f"Encontrados {len(products)} produtos")
-        
-        # Analisa preços e detecta promoções
-        deals = self.price_tracker.analyze_deals(products)
-        print(f"Detectadas {len(deals)} promoções")
-        
-        # Envia notificações se houver promoções
-        if deals:
-            await self.notifier.send_deal_notifications(deals)
-            print("Notificações enviadas!")
-        
-        return deals
+        try:
+            # Executa scrapers
+            products = await self.scraper_manager.scrape_all_sites()
+            print(f"Encontrados {len(products)} produtos")
+            
+            # Analisa preços e detecta promoções
+            deals = self.price_tracker.analyze_deals(products)
+            print(f"Detectadas {len(deals)} promoções")
+            
+            # Log das ofertas detectadas
+            log_deals_detected(deals)
+            
+            # Envia notificações se houver promoções
+            if deals:
+                await self.notifier.send_deal_notifications(deals)
+                print("Notificações enviadas!")
+            
+            # Exibe métricas do sistema
+            metrics = get_metrics()
+            print(f"Métricas: {metrics['requests_total']} requests, "
+                  f"taxa de sucesso: {metrics['success_rate']:.1f}%")
+            
+            return deals
+            
+        except Exception as e:
+            log_error(e, "run_single_scan")
+            print(f"Erro durante a execução: {e}")
+            return []
     
     def start_monitoring(self):
         """Inicia monitoramento contínuo"""

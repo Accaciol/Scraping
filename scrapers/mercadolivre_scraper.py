@@ -22,7 +22,7 @@ class MercadoLivreScraper(BaseScraper):
         
         print(f"Buscando no MercadoLivre: {search_term}")
         
-        # Faz requisição
+        # Faz requisição com retry automático e anti-bot
         html_content = await self.make_request(search_url)
         if not html_content:
             return products
@@ -42,6 +42,7 @@ class MercadoLivreScraper(BaseScraper):
                 print(f"Erro ao processar produto do MercadoLivre: {e}")
                 continue
         
+        # Usa delay inteligente
         await self.wait_delay()
         return products
     

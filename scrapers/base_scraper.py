@@ -1,5 +1,5 @@
 """
-Classe base para scrapers de sites de e-commerce
+Classe base simplificada para scrapers com correção do erro Brotli
 """
 
 from abc import ABC, abstractmethod
@@ -7,6 +7,9 @@ from typing import List, Dict, Any
 import aiohttp
 import asyncio
 from datetime import datetime
+import random
+import time
+from utils.logger import log_request, log_products_found, log_error
 
 class BaseScraper(ABC):
     def __init__(self, site_config: Dict[str, Any]):
@@ -15,8 +18,21 @@ class BaseScraper(ABC):
         self.base_url = site_config.get('base_url', '')
         self.delay = site_config.get('delay', 2)
         self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+            'Accept-Encoding': 'gzip, deflate',  # Removido br (brotli) temporariamente
+            'DNT': '1',
+            'Connection': 'keep-alive',
+            'Upgrade-Insecure-Requests': '1',
         }
+        self.max_retries = 3
+        self.user_agents = [
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0',
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        ]
     
     @abstractmethod
     async def search_products(self, search_term: str) -> List[Dict[str, Any]]:
@@ -27,20 +43,100 @@ class BaseScraper(ABC):
     def parse_product(self, product_html) -> Dict[str, Any]:
         """Extrai informações de um produto do HTML"""
         pass
+
+    def get_random_user_agent(self) -> str:
+        """Retorna um User-Agent aleatório"""
+        return random.choice(self.user_agents)
+
+    async def smart_delay(self):
+        """Delay inteligente com variação humana"""
+        base_delay = self.delay
+        # Adiciona variação humana (distribuição normal)
+        human_delay = max(0.5, random.normalvariate(base_delay, base_delay * 0.3))
+        # Adiciona jitter aleatório
+        jitter = random.uniform(0.8, 1.2)
+        final_delay = human_delay * jitter
+        
+        await asyncio.sleep(final_delay)
     
     async def make_request(self, url: str) -> str:
-        """Faz requisição HTTP com tratamento de erros"""
-        try:
-            async with aiohttp.ClientSession(headers=self.headers) as session:
-                async with session.get(url, timeout=30) as response:
-                    if response.status == 200:
-                        return await response.text()
-                    else:
-                        print(f"Erro HTTP {response.status} para {url}")
-                        return ""
-        except Exception as e:
-            print(f"Erro na requisição para {url}: {e}")
-            return ""
+        """Faz requisição HTTP com tratamento de erros e retry"""
+        
+        start_time = time.time()
+        
+        for attempt in range(self.max_retries):
+            try:
+                # Rotacionar User-Agent a cada tentativa
+                headers = self.headers.copy()
+                headers['User-Agent'] = self.get_random_user_agent()
+                
+                # Configurar timeout e conectores
+                timeout = aiohttp.ClientTimeout(total=30)
+                connector = aiohttp.TCPConnector(
+                    limit=10, 
+                    limit_per_host=5,
+                    enable_cleanup_closed=True
+                )
+                
+                async with aiohttp.ClientSession(
+                    headers=headers, 
+                    timeout=timeout,
+                    connector=connector
+                ) as session:
+                    async with session.get(url) as response:
+                        if response.status == 200:
+                            try:
+                                content = await response.text()
+                                duration = time.time() - start_time
+                                log_request(url, 'success', self.name, 
+                                           duration=duration, status_code=200)
+                                return content
+                            except Exception as decode_error:
+                                log_error(decode_error, f"Decode error for {self.name}", 
+                                         url=url, attempt=attempt+1)
+                                print(f"Erro ao decodificar resposta de {url}: {decode_error}")
+                                # Tentar com encoding específico
+                                try:
+                                    content = await response.text(encoding='utf-8', errors='ignore')
+                                    duration = time.time() - start_time
+                                    log_request(url, 'success', self.name, 
+                                               duration=duration, status_code=200, 
+                                               note='fallback_encoding')
+                                    return content
+                                except:
+                                    return ""
+                        else:
+                            log_request(url, 'failed', self.name, 
+                                       status_code=response.status, attempt=attempt+1)
+                            print(f"Erro HTTP {response.status} para {url}")
+                            
+                            if attempt < self.max_retries - 1:
+                                await self.smart_delay()
+                                continue
+                            else:
+                                return ""
+                        
+            except aiohttp.ClientError as e:
+                log_error(e, f"HTTP request error for {self.name}", 
+                         url=url, attempt=attempt+1)
+                print(f"Erro na requisição para {url}: {e}")
+                
+                if attempt < self.max_retries - 1:
+                    await self.smart_delay()
+                    continue
+                else:
+                    break
+            
+            except Exception as e:
+                print(f"Erro inesperado na requisição para {url}: {e}")
+                
+                if attempt < self.max_retries - 1:
+                    await self.smart_delay()
+                    continue
+                else:
+                    break
+        
+        return ""
     
     def create_product_dict(self, title: str, price: float, original_price: float, 
                            url: str, image_url: str = "", description: str = "") -> Dict[str, Any]:
@@ -86,4 +182,4 @@ class BaseScraper(ABC):
     
     async def wait_delay(self):
         """Aplica delay configurado entre requisições"""
-        await asyncio.sleep(self.delay)
+        await self.smart_delay()
