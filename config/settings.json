@@ -1,0 +1,85 @@
+{
+    "scraping": {
+        "sites": [
+            {
+                "name": "MercadoLivre",
+                "base_url": "https://lista.mercadolivre.com.br",
+                "enabled": true,
+                "delay": 2
+            },
+            {
+                "name": "Amazon",
+                "base_url": "https://www.amazon.com.br",
+                "enabled": true,
+                "delay": 3
+            },
+            {
+                "name": "MagazineLuiza",
+                "base_url": "https://www.magazineluiza.com.br",
+                "enabled": false,
+                "delay": 2,
+                "note": "Desabilitado - proteções anti-bot"
+            },
+            {
+                "name": "CasasBahia",
+                "base_url": "https://www.casasbahia.com.br",
+                "enabled": false,
+                "delay": 2,
+                "note": "Bloqueio avançado - necessita estratégias mais sofisticadas"
+            },
+            {
+                "name": "Submarino",
+                "base_url": "https://www.submarino.com.br",
+                "enabled": false,
+                "delay": 2,
+                "note": "Desabilitado - erro 403"
+            },
+            {
+                "name": "Americanas",
+                "base_url": "https://www.americanas.com.br",
+                "enabled": false,
+                "delay": 2,
+                "note": "Desabilitado - proteções anti-bot"
+            }
+        ],
+        "search_terms": [
+            "smartphone",
+            "notebook",
+            "fone de ouvido",
+            "smartwatch",
+            "tablet",
+            "Celular",
+            "monitor",
+            "TV",
+            "headphones",
+            "laptop",
+            "tennis",
+            "Apple"            
+        ],
+        "max_price": 10000,
+        "min_discount": 20
+    },
+    "notifications": {
+        "email": {
+            "enabled": true,
+            "smtp_server": "smtp.gmail.com",
+            "smtp_port": 587,
+            "username": "seu_email@gmail.com",
+            "password": "sua_senha_app",
+            "recipients": ["usuario@exemplo.com"]
+        },
+        "webhook": {
+            "enabled": false,
+            "url": ""
+        }
+    },
+    "database": {
+        "type": "sqlite",
+        "path": "data/deals.db"
+    },
+    "monitoring": {
+        "interval_hours": 1,
+        "max_retries": 3,
+        "timeout_seconds": 30
+    }
+}
