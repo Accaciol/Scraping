@@ -13,6 +13,7 @@ from scrapers.casasbahia_scraper import CasasBahiaScraper
 from scrapers.submarino_scraper import SubmarinoScraper
 from scrapers.americanas_scraper import AmericanasScraper
 from utils.logger import log_products_found, log_error, get_metrics
+from utils.cache import scraping_cache
 
 class ScraperManager:
     def __init__(self, settings):
@@ -43,30 +44,67 @@ class ScraperManager:
         return scrapers
     
     async def scrape_all_sites(self) -> List[Dict[str, Any]]:
-        """Executa scraping em todos os sites configurados"""
-        all_products = []
+        """Executa scraping em todos os sites configurados com paralelização"""
         search_terms = self.settings.get_search_terms()
         
+        # Cria tarefas para todos os scrapers e termos em paralelo
+        tasks = []
         for scraper_name, scraper in self.scrapers.items():
-            print(f"Executando scraper: {scraper_name}")
-            
             for term in search_terms:
-                try:
-                    products = await scraper.search_products(term)
-                    all_products.extend(products)
-                    
-                    # Log dos produtos encontrados
-                    log_products_found(scraper_name, term, len(products))
-                    print(f"  {term}: {len(products)} produtos encontrados")
-                    
-                    # Delay entre buscas
-                    await asyncio.sleep(2)
-                    
-                except Exception as e:
-                    log_error(e, f"Scraper {scraper_name}", search_term=term)
-                    print(f"Erro no scraper {scraper_name} para '{term}': {e}")
+                task = self._scrape_site_term(scraper_name, scraper, term)
+                tasks.append(task)
+        
+        # Executa todas as tarefas em paralelo com limite de concorrência
+        semaphore = asyncio.Semaphore(4)  # Máximo 4 scrapers simultâneos
+        limited_tasks = [self._limited_scrape(semaphore, task) for task in tasks]
+        
+        results = await asyncio.gather(*limited_tasks, return_exceptions=True)
+        
+        # Processa resultados
+        all_products = []
+        for result in results:
+            if isinstance(result, list):
+                all_products.extend(result)
+            elif isinstance(result, Exception):
+                print(f"Erro em tarefa paralela: {result}")
         
         return all_products
+    
+    async def _limited_scrape(self, semaphore: asyncio.Semaphore, task):
+        """Executa scraping com limite de concorrência"""
+        async with semaphore:
+            return await task
+    
+    async def _scrape_site_term(self, scraper_name: str, scraper: BaseScraper, term: str) -> List[Dict[str, Any]]:
+        """Executa scraping para um site e termo específico"""
+        try:
+            print(f"Executando scraper: {scraper_name} - {term}")
+            
+            # Verifica cache primeiro
+            cached_results = await scraping_cache.get(scraper_name, term, 1800)  # 30 minutos
+            if cached_results is not None:
+                print(f"  Cache HIT para {scraper_name} - {term}: {len(cached_results)} produtos")
+                log_products_found(scraper_name, term, len(cached_results))
+                return cached_results
+            
+            # Cache miss - executa scraping
+            print(f"  Cache MISS para {scraper_name} - {term}")
+            products = await scraper.search_products(term)
+            
+            # Salva no cache se houver produtos
+            if products:
+                await scraping_cache.set(scraper_name, term, products)
+            
+            # Log dos produtos encontrados
+            log_products_found(scraper_name, term, len(products))
+            print(f"  {scraper_name} - {term}: {len(products)} produtos encontrados")
+            
+            return products
+            
+        except Exception as e:
+            log_error(e, f"Scraper {scraper_name}", search_term=term)
+            print(f"Erro no scraper {scraper_name} para '{term}': {e}")
+            return []
     
     def get_scraper(self, site_name: str) -> Optional[BaseScraper]:
         """Retorna scraper específico para um site"""
@@ -80,3 +118,54 @@ class ScraperManager:
         """Remove scraper"""
         if site_name.lower() in self.scrapers:
             del self.scrapers[site_name.lower()]
+    
+    def get_cache_stats(self) -> Dict[str, Any]:
+        """Retorna estatísticas do cache"""
+        return scraping_cache.get_stats()
+    
+    def clear_cache(self) -> None:
+        """Limpa todo o cache"""
+        scraping_cache.clear_all()
+        print("Cache limpo com sucesso")
+    
+    def clear_expired_cache(self) -> int:
+        """Remove apenas caches expirados"""
+        removed = scraping_cache.clear_expired()
+        print(f"Removidos {removed} caches expirados")
+        return removed
+    
+    async def scrape_all_sites_fast(self) -> List[Dict[str, Any]]:
+        """Versão ultra-rápida que usa cache agressivamente"""
+        search_terms = self.settings.get_search_terms()
+        
+        # Executa tudo em paralelo sem limitações
+        tasks = []
+        for scraper_name, scraper in self.scrapers.items():
+            for term in search_terms:
+                task = self._scrape_site_term_fast(scraper_name, scraper, term)
+                tasks.append(task)
+        
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Processa resultados
+        all_products = []
+        for result in results:
+            if isinstance(result, list):
+                all_products.extend(result)
+        
+        return all_products
+    
+    async def _scrape_site_term_fast(self, scraper_name: str, scraper: BaseScraper, term: str) -> List[Dict[str, Any]]:
+        """Versão rápida que prioriza cache"""
+        try:
+            # Verifica cache com TTL mais longo (2 horas)
+            cached_results = await scraping_cache.get(scraper_name, term, 7200)
+            if cached_results is not None:
+                return cached_results
+            
+            # Se não há cache, executa scraping normal
+            return await self._scrape_site_term(scraper_name, scraper, term)
+            
+        except Exception as e:
+            print(f"Erro no scraper rápido {scraper_name} para '{term}': {e}")
+            return []

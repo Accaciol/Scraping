@@ -11,6 +11,52 @@ import random
 import time
 from utils.logger import log_request, log_products_found, log_error
 
+class ConnectionPool:
+    """Pool de conexões global para otimizar performance"""
+    _instance = None
+    _connector = None
+    _session = None
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+    
+    async def get_session(self) -> aiohttp.ClientSession:
+        """Retorna sessão HTTP reutilizável"""
+        if self._session is None or self._session.closed:
+            self._connector = aiohttp.TCPConnector(
+                limit=100,  # Máximo 100 conexões
+                limit_per_host=20,  # Máximo 20 por host
+                ttl_dns_cache=300,  # Cache DNS por 5 minutos
+                use_dns_cache=True,
+                enable_cleanup_closed=True,
+                keepalive_timeout=60
+            )
+            
+            timeout = aiohttp.ClientTimeout(
+                total=30,
+                connect=10,
+                sock_read=20
+            )
+            
+            self._session = aiohttp.ClientSession(
+                connector=self._connector,
+                timeout=timeout
+            )
+        
+        return self._session
+    
+    async def close(self):
+        """Fecha pool de conexões"""
+        if self._session and not self._session.closed:
+            await self._session.close()
+        if self._connector:
+            await self._connector.close()
+
+# Pool global
+connection_pool = ConnectionPool()
+
 class BaseScraper(ABC):
     def __init__(self, site_config: Dict[str, Any]):
         self.site_config = site_config
@@ -60,7 +106,7 @@ class BaseScraper(ABC):
         await asyncio.sleep(final_delay)
     
     async def make_request(self, url: str) -> str:
-        """Faz requisição HTTP com tratamento de erros e retry"""
+        """Faz requisição HTTP com tratamento de erros e retry usando pool de conexões"""
         
         start_time = time.time()
         
@@ -70,51 +116,41 @@ class BaseScraper(ABC):
                 headers = self.headers.copy()
                 headers['User-Agent'] = self.get_random_user_agent()
                 
-                # Configurar timeout e conectores
-                timeout = aiohttp.ClientTimeout(total=30)
-                connector = aiohttp.TCPConnector(
-                    limit=10, 
-                    limit_per_host=5,
-                    enable_cleanup_closed=True
-                )
+                # Usa pool de conexões global
+                session = await connection_pool.get_session()
                 
-                async with aiohttp.ClientSession(
-                    headers=headers, 
-                    timeout=timeout,
-                    connector=connector
-                ) as session:
-                    async with session.get(url) as response:
-                        if response.status == 200:
+                async with session.get(url, headers=headers) as response:
+                    if response.status == 200:
+                        try:
+                            content = await response.text()
+                            duration = time.time() - start_time
+                            log_request(url, 'success', self.name, 
+                                       duration=duration, status_code=200)
+                            return content
+                        except Exception as decode_error:
+                            log_error(decode_error, f"Decode error for {self.name}", 
+                                     url=url, attempt=attempt+1)
+                            print(f"Erro ao decodificar resposta de {url}: {decode_error}")
+                            # Tentar com encoding específico
                             try:
-                                content = await response.text()
+                                content = await response.text(encoding='utf-8', errors='ignore')
                                 duration = time.time() - start_time
                                 log_request(url, 'success', self.name, 
-                                           duration=duration, status_code=200)
+                                           duration=duration, status_code=200, 
+                                           note='fallback_encoding')
                                 return content
-                            except Exception as decode_error:
-                                log_error(decode_error, f"Decode error for {self.name}", 
-                                         url=url, attempt=attempt+1)
-                                print(f"Erro ao decodificar resposta de {url}: {decode_error}")
-                                # Tentar com encoding específico
-                                try:
-                                    content = await response.text(encoding='utf-8', errors='ignore')
-                                    duration = time.time() - start_time
-                                    log_request(url, 'success', self.name, 
-                                               duration=duration, status_code=200, 
-                                               note='fallback_encoding')
-                                    return content
-                                except:
-                                    return ""
-                        else:
-                            log_request(url, 'failed', self.name, 
-                                       status_code=response.status, attempt=attempt+1)
-                            print(f"Erro HTTP {response.status} para {url}")
-                            
-                            if attempt < self.max_retries - 1:
-                                await self.smart_delay()
-                                continue
-                            else:
+                            except:
                                 return ""
+                    else:
+                        log_request(url, 'failed', self.name, 
+                                   status_code=response.status, attempt=attempt+1)
+                        print(f"Erro HTTP {response.status} para {url}")
+                        
+                        if attempt < self.max_retries - 1:
+                            await self.smart_delay()
+                            continue
+                        else:
+                            return ""
                         
             except aiohttp.ClientError as e:
                 log_error(e, f"HTTP request error for {self.name}", 
@@ -128,7 +164,9 @@ class BaseScraper(ABC):
                     break
             
             except Exception as e:
-                print(f"Erro inesperado na requisição para {url}: {e}")
+                log_error(e, f"Unexpected error for {self.name}", 
+                         url=url, attempt=attempt+1)
+                print(f"Erro inesperado para {url}: {e}")
                 
                 if attempt < self.max_retries - 1:
                     await self.smart_delay()
@@ -136,6 +174,9 @@ class BaseScraper(ABC):
                 else:
                     break
         
+        # Se chegou aqui, todas as tentativas falharam
+        duration = time.time() - start_time
+        log_request(url, 'failed', self.name, duration=duration, attempts=self.max_retries)
         return ""
     
     def create_product_dict(self, title: str, price: float, original_price: float, 

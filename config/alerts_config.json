@@ -1,0 +1,81 @@
+{
+  "alerts": {
+    "enabled": true,
+    "email": {
+      "enabled": true,
+      "smtp_server": "smtp.gmail.com",
+      "smtp_port": 587,
+      "username": "your_email@gmail.com",
+      "password": "your_app_password",
+      "to_email": "recipient@example.com"
+    },
+    "webhook": {
+      "enabled": false,
+      "url": "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK",
+      "headers": {
+        "Content-Type": "application/json"
+      }
+    },
+    "desktop": {
+      "enabled": true
+    },
+    "default_rules": [
+      {
+        "id": "high_discount_electronics",
+        "name": "Eletrônicos com Alto Desconto",
+        "description": "Alertas para eletrônicos com mais de 30% de desconto",
+        "criteria": {
+          "keywords": ["smartphone", "notebook", "tablet", "tv", "eletrônico"],
+          "min_discount": 30.0,
+          "min_price": 100.0
+        },
+        "channels": ["email", "log"],
+        "priority": "high",
+        "max_alerts_per_hour": 3,
+        "cooldown_minutes": 60
+      },
+      {
+        "id": "cheap_smartphones",
+        "name": "Smartphones Baratos",
+        "description": "Smartphones abaixo de R$ 800",
+        "criteria": {
+          "keywords": ["smartphone", "celular"],
+          "max_price": 800.0,
+          "min_discount": 15.0
+        },
+        "channels": ["email", "desktop"],
+        "priority": "medium",
+        "max_alerts_per_hour": 2,
+        "cooldown_minutes": 90
+      },
+      {
+        "id": "amazon_flash_deals",
+        "name": "Ofertas Relâmpago Amazon",
+        "description": "Ofertas com grande desconto na Amazon",
+        "criteria": {
+          "sites": ["amazon"],
+          "min_discount": 40.0,
+          "max_price": 2000.0
+        },
+        "channels": ["email", "webhook", "desktop"],
+        "priority": "critical",
+        "max_alerts_per_hour": 1,
+        "cooldown_minutes": 180
+      },
+      {
+        "id": "weekend_home_deals",
+        "name": "Ofertas de Casa - Fim de Semana",
+        "description": "Produtos para casa nos finais de semana",
+        "criteria": {
+          "keywords": ["casa", "decoração", "móveis", "eletrodoméstico"],
+          "min_discount": 25.0,
+          "active_days": [5, 6]
+        },
+        "channels": ["log"],
+        "priority": "low",
+        "max_alerts_per_day": 10,
+        "cooldown_minutes": 120
+      }
+    ]
+  }
+}

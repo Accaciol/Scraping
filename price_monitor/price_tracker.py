@@ -5,8 +5,9 @@ Sistema de monitoramento e análise de preços
 import sqlite3
 import json
 from datetime import datetime, timedelta
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import os
+from utils.filters import ProductFilter, PresetFilters, FilterBuilder
 
 class PriceTracker:
     def __init__(self, settings):
@@ -201,3 +202,75 @@ class PriceTracker:
                 history.append(entry)
             
             return history
+    
+    def get_filtered_deals(self, product_filter: ProductFilter) -> List[Dict[str, Any]]:
+        """Retorna ofertas filtradas usando o sistema de filtros"""
+        deals = self.get_recent_deals(hours=168)  # 7 dias de histórico
+        return product_filter.apply(deals)
+    
+    def get_filtered_products(self, product_filter: ProductFilter) -> List[Dict[str, Any]]:
+        """Retorna produtos filtrados"""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                '''SELECT p.*, 
+                   COALESCE(d.price, ph.price) as price,
+                   COALESCE(d.discount_percentage, ph.discount_percentage, 0) as discount_percentage,
+                   COALESCE(d.original_price, ph.original_price, COALESCE(d.price, ph.price)) as original_price,
+                   CASE WHEN d.id IS NOT NULL THEN 1 ELSE 0 END as has_deal
+                   FROM products p 
+                   LEFT JOIN deals d ON p.id = d.product_id AND d.is_active = 1
+                   LEFT JOIN (
+                       SELECT product_id, price, original_price, discount_percentage,
+                              ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY recorded_at DESC) as rn
+                       FROM price_history
+                   ) ph ON p.id = ph.product_id AND ph.rn = 1
+                   WHERE COALESCE(d.price, ph.price) IS NOT NULL
+                   ORDER BY p.last_updated DESC'''
+            )
+            
+            columns = [col[0] for col in cursor.description]
+            products = []
+            
+            for row in cursor.fetchall():
+                product = dict(zip(columns, row))
+                products.append(product)
+            
+            return product_filter.apply(products)
+    
+    def search_products_by_keywords(self, keywords: List[str], max_price: Optional[float] = None) -> List[Dict[str, Any]]:
+        """Busca produtos por palavras-chave com preço máximo opcional"""
+        filter_builder = FilterBuilder()
+        
+        # Adiciona filtro de palavras-chave
+        for keyword in keywords:
+            filter_builder.contains_text(keyword.lower())
+        
+        if max_price is not None:
+            filter_builder.max_price(max_price)
+            
+        product_filter = filter_builder.build()
+        return self.get_filtered_products(product_filter)
+    
+    def get_deals_by_site(self, site: str, min_discount: float = 20.0) -> List[Dict[str, Any]]:
+        """Retorna ofertas de um site específico com desconto mínimo"""
+        filter_builder = FilterBuilder()
+        filter_builder.from_sites([site])
+        filter_builder.min_discount(min_discount)
+        
+        product_filter = filter_builder.build()
+        return self.get_filtered_deals(product_filter)
+    
+    def get_high_value_deals(self, min_value: float = 500.0, min_discount: float = 30.0) -> List[Dict[str, Any]]:
+        """Retorna ofertas de alto valor com desconto significativo"""
+        filter_builder = FilterBuilder()
+        filter_builder.min_price(min_value)
+        filter_builder.min_discount(min_discount)
+        
+        product_filter = filter_builder.build()
+        return self.get_filtered_deals(product_filter)
+    
+    def get_category_deals(self, categories: List[str], hours: int = 24) -> List[Dict[str, Any]]:
+        """Retorna ofertas de categorias específicas"""
+        deals = self.get_recent_deals(hours=hours)
+        category_filter = PresetFilters.by_category(categories)
+        return category_filter.apply(deals)
