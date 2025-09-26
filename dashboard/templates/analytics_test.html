@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste de Analytics - Deal Finder</title>
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js"></script>
+    
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .card {
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin: 10px 0;
+            height: 400px;
+        }
+        
+        canvas {
+            max-height: 350px;
+        }
+        
+        .status-indicator {
+            padding: 10px;
+            border-radius: 8px;
+            margin: 5px 0;
+        }
+        
+        .status-success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status-loading {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row">
+            <div class="col-12">
+                <div class="card mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <h2><i class="fas fa-chart-bar me-2"></i>Teste de Analytics - Deal Finder</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="status-messages">
+                            <div class="status-indicator status-loading">
+                                <strong>Status:</strong> Carregando dados...
+                            </div>
+                        </div>
+                        
+                        <button class="btn btn-primary me-2" onclick="testAPI()">Testar API</button>
+                        <button class="btn btn-success me-2" onclick="loadCharts()">Carregar Gráficos</button>
+                        <button class="btn btn-info me-2" onclick="loadTable()">Carregar Tabela</button>
+                        <button class="btn btn-warning" onclick="clearAll()">Limpar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-md-6">
+                <div class="chart-container">
+                    <h5>Gráfico de Categorias</h5>
+                    <canvas id="categoriesChart"></canvas>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="chart-container">
+                    <h5>Performance por Site</h5>
+                    <canvas id="performanceChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-12">
+                <div class="chart-container">
+                    <h5>Top 10 Melhores Ofertas</h5>
+                    <div id="top-deals-table">
+                        <p class="text-center text-muted">Clique em "Carregar Tabela" para ver os dados</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        let analyticsData = null;
+        let charts = {};
+        
+        function updateStatus(message, type = 'loading') {
+            const statusDiv = document.getElementById('status-messages');
+            const statusClass = type === 'success' ? 'status-success' : 
+                              type === 'error' ? 'status-error' : 'status-loading';
+            
+            statusDiv.innerHTML = `
+                <div class="status-indicator ${statusClass}">
+                    <strong>Status:</strong> ${message}
+                </div>
+            `;
+        }
+        
+        async function testAPI() {
+            updateStatus('Testando conexão com API...', 'loading');
+            
+            try {
+                const response = await fetch('/api/v2/analytics');
+                const data = await response.json();
+                
+                if (data.success) {
+                    analyticsData = data;
+                    updateStatus(`✅ API funcionando! ${data.summary.deals_24h} deals encontrados`, 'success');
+                    
+                    // Mostrar detalhes dos dados
+                    const details = `
+                        <div class="status-indicator status-success">
+                            <strong>Dados carregados com sucesso!</strong><br>
+                            📊 Deals 24h: ${data.summary.deals_24h}<br>
+                            📈 Categorias: ${Object.keys(data.categories).length}<br>
+                            🌐 Sites: ${Object.keys(data.site_stats).length}<br>
+                            🏆 Top deals: ${data.top_deals.length}
+                        </div>
+                    `;
+                    document.getElementById('status-messages').innerHTML = details;
+                } else {
+                    updateStatus('❌ API retornou erro', 'error');
+                }
+            } catch (error) {
+                updateStatus(`❌ Erro ao conectar com API: ${error.message}`, 'error');
+                console.error('Erro:', error);
+            }
+        }
+        
+        function loadCharts() {
+            if (!analyticsData) {
+                updateStatus('❌ Execute "Testar API" primeiro!', 'error');
+                return;
+            }
+            
+            updateStatus('Carregando gráficos...', 'loading');
+            
+            try {
+                // Gráfico de categorias
+                createCategoriesChart(analyticsData.categories);
+                
+                // Gráfico de performance
+                createPerformanceChart(analyticsData.site_stats);
+                
+                updateStatus('✅ Gráficos carregados com sucesso!', 'success');
+            } catch (error) {
+                updateStatus(`❌ Erro ao carregar gráficos: ${error.message}`, 'error');
+                console.error('Erro nos gráficos:', error);
+            }
+        }
+        
+        function createCategoriesChart(categories) {
+            const ctx = document.getElementById('categoriesChart');
+            if (!ctx) return;
+            
+            if (charts.categories) {
+                charts.categories.destroy();
+            }
+            
+            const labels = Object.keys(categories);
+            const data = Object.values(categories);
+            
+            charts.categories = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Ofertas por Categoria',
+                        data: data,
+                        backgroundColor: [
+                            '#FF6384',
+                            '#36A2EB',
+                            '#FFCE56',
+                            '#4BC0C0',
+                            '#9966FF'
+                        ],
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+        
+        function createPerformanceChart(siteStats) {
+            const ctx = document.getElementById('performanceChart');
+            if (!ctx) return;
+            
+            if (charts.performance) {
+                charts.performance.destroy();
+            }
+            
+            const sites = Object.keys(siteStats);
+            const avgDiscounts = sites.map(site => siteStats[site].avg_discount);
+            
+            charts.performance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: sites,
+                    datasets: [{
+                        label: 'Desconto Médio (%)',
+                        data: avgDiscounts,
+                        borderColor: '#764ba2',
+                        backgroundColor: 'rgba(118, 75, 162, 0.2)',
+                        pointBackgroundColor: '#764ba2',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: '#764ba2'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    elements: {
+                        line: {
+                            borderWidth: 3
+                        }
+                    },
+                    scales: {
+                        r: {
+                            angleLines: {
+                                display: false
+                            },
+                            suggestedMin: 0,
+                            suggestedMax: 50
+                        }
+                    }
+                }
+            });
+        }
+        
+        function loadTable() {
+            if (!analyticsData) {
+                updateStatus('❌ Execute "Testar API" primeiro!', 'error');
+                return;
+            }
+            
+            updateStatus('Carregando tabela...', 'loading');
+            
+            try {
+                const container = document.getElementById('top-deals-table');
+                const topDeals = analyticsData.top_deals;
+                
+                container.innerHTML = `
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead class="table-dark">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Produto</th>
+                                    <th>Site</th>
+                                    <th>Preço</th>
+                                    <th>Desconto</th>
+                                    <th>Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${topDeals.map((deal, index) => `
+                                    <tr>
+                                        <td><strong>${index + 1}</strong></td>
+                                        <td>${truncateText(deal.title, 40)}</td>
+                                        <td><span class="badge bg-info">${deal.site}</span></td>
+                                        <td><strong>R$ ${deal.price.toFixed(2)}</strong></td>
+                                        <td><span class="badge bg-success">${deal.discount_percentage.toFixed(0)}%</span></td>
+                                        <td>
+                                            <button class="btn btn-sm btn-primary" onclick="window.open('${deal.url}', '_blank')">
+                                                Ver Oferta
+                                            </button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                
+                updateStatus('✅ Tabela carregada com sucesso!', 'success');
+            } catch (error) {
+                updateStatus(`❌ Erro ao carregar tabela: ${error.message}`, 'error');
+                console.error('Erro na tabela:', error);
+            }
+        }
+        
+        function truncateText(text, maxLength) {
+            if (text.length <= maxLength) return text;
+            return text.substr(0, maxLength) + '...';
+        }
+        
+        function clearAll() {
+            // Destruir gráficos
+            Object.values(charts).forEach(chart => {
+                if (chart) chart.destroy();
+            });
+            charts = {};
+            
+            // Limpar tabela
+            document.getElementById('top-deals-table').innerHTML = '<p class="text-center text-muted">Clique em "Carregar Tabela" para ver os dados</p>';
+            
+            // Limpar dados
+            analyticsData = null;
+            
+            updateStatus('Interface limpa. Clique em "Testar API" para começar.', 'loading');
+        }
+        
+        // Carregar automaticamente ao abrir a página
+        window.addEventListener('load', function() {
+            updateStatus('Página carregada. Clique em "Testar API" para começar.', 'loading');
+        });
+    </script>
+</body>
+</html>

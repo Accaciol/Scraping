@@ -47,38 +47,37 @@ class FilterRule:
                 compare_value = float(self.value)
             except (ValueError, TypeError):
                 return False
-        
-        # Para operações de string
         elif self.operator in [FilterOperator.CONTAINS, FilterOperator.NOT_CONTAINS,
                               FilterOperator.STARTS_WITH, FilterOperator.ENDS_WITH]:
             field_value = str(field_value)
             compare_value = str(self.value)
-            
             if not self.case_sensitive:
                 field_value = field_value.lower()
                 compare_value = compare_value.lower()
-        
+        else:
+            compare_value = self.value
+
         # Aplicar operação
         if self.operator == FilterOperator.EQUALS:
-            return field_value == self.value
+            return type(field_value) == type(compare_value) and field_value == compare_value
         elif self.operator == FilterOperator.NOT_EQUALS:
-            return field_value != self.value
+            return type(field_value) == type(compare_value) and field_value != compare_value
         elif self.operator == FilterOperator.GREATER_THAN:
-            return field_value > compare_value
+            return isinstance(field_value, float) and isinstance(compare_value, float) and field_value > compare_value
         elif self.operator == FilterOperator.GREATER_EQUAL:
-            return field_value >= compare_value
+            return isinstance(field_value, float) and isinstance(compare_value, float) and field_value >= compare_value
         elif self.operator == FilterOperator.LESS_THAN:
-            return field_value < compare_value
+            return isinstance(field_value, float) and isinstance(compare_value, float) and field_value < compare_value
         elif self.operator == FilterOperator.LESS_EQUAL:
-            return field_value <= compare_value
+            return isinstance(field_value, float) and isinstance(compare_value, float) and field_value <= compare_value
         elif self.operator == FilterOperator.CONTAINS:
-            return compare_value in field_value
+            return isinstance(field_value, str) and isinstance(compare_value, str) and compare_value in field_value
         elif self.operator == FilterOperator.NOT_CONTAINS:
-            return compare_value not in field_value
+            return isinstance(field_value, str) and isinstance(compare_value, str) and compare_value not in field_value
         elif self.operator == FilterOperator.STARTS_WITH:
-            return field_value.startswith(compare_value)
+            return isinstance(field_value, str) and isinstance(compare_value, str) and field_value.startswith(compare_value)
         elif self.operator == FilterOperator.ENDS_WITH:
-            return field_value.endswith(compare_value)
+            return isinstance(field_value, str) and isinstance(compare_value, str) and field_value.endswith(compare_value)
         elif self.operator == FilterOperator.REGEX:
             try:
                 pattern = re.compile(str(self.value), re.IGNORECASE if not self.case_sensitive else 0)
@@ -86,10 +85,9 @@ class FilterRule:
             except re.error:
                 return False
         elif self.operator == FilterOperator.IN:
-            return field_value in self.value
+            return isinstance(compare_value, (list, set, tuple)) and field_value in compare_value
         elif self.operator == FilterOperator.NOT_IN:
-            return field_value not in self.value
-        
+            return isinstance(compare_value, (list, set, tuple)) and field_value not in compare_value
         return False
 
 class ProductFilter:
@@ -99,18 +97,18 @@ class ProductFilter:
         self.rules: List[FilterRule] = []
         self.custom_filters: List[Callable] = []
     
-    def add_rule(self, field: str, operator: FilterOperator, value: Any, case_sensitive: bool = False):
+    def add_rule(self, field: str, operator: FilterOperator, value: Any, case_sensitive: bool = False) -> 'FilterBuilder':
         """Adiciona uma regra de filtro"""
         rule = FilterRule(field, operator, value, case_sensitive)
         self.rules.append(rule)
         return self
     
-    def add_custom_filter(self, filter_func: Callable[[Dict[str, Any]], bool]):
+    def add_custom_filter(self, filter_func: Callable[[Dict[str, Any]], bool]) -> 'FilterBuilder':
         """Adiciona filtro customizado"""
         self.custom_filters.append(filter_func)
         return self
     
-    def clear(self):
+    def clear(self) -> 'FilterBuilder':
         """Limpa todos os filtros"""
         self.rules.clear()
         self.custom_filters.clear()

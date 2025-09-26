@@ -1,91 +1,61 @@
-# Deal Finder - Sistema de Busca por Promoções
+# Deal Finder - Sistema de Busca de Promoções
 
-Sistema automatizado para encontrar promoções e monitorar preços em sites de e-commerce.
+## Visão Geral
+Sistema de scraping, monitoramento de preços, alertas e dashboard web para encontrar as melhores ofertas em sites de e-commerce.
 
 ## Funcionalidades
+- Scraping de múltiplos sites (Amazon, MercadoLivre, etc)
+- Monitoramento de preços históricos
+- Detecção automática de promoções
+- Alertas por email/SMS
+- Dashboard web com analytics e filtros
+- API REST para integração
 
-- 🔍 **Web Scraping**: Busca automática de produtos em múltiplos sites
-- 📊 **Monitoramento de Preços**: Acompanha histórico de preços
-- 🚨 **Alertas**: Notificações por email quando encontrar promoções
-- 📱 **Dashboard Web**: Interface para visualizar ofertas encontradas
-- 🤖 **API REST**: Endpoints para integração com outros sistemas
+## Como rodar localmente
 
-## Estrutura do Projeto
+### 1. Pré-requisitos
+- Python 3.8+
+- (Opcional) Docker
 
-```
-├── scrapers/           # Módulos de web scraping
-├── price_monitor/      # Sistema de monitoramento de preços
-├── notifications/      # Sistema de notificações
-├── dashboard/          # Interface web (FastAPI)
-├── data/              # Banco de dados e arquivos de dados
-├── config/            # Arquivos de configuração
-└── main.py            # Arquivo principal
-```
-
-## Tecnologias Utilizadas
-
-- **Python 3.8+**
-- **BeautifulSoup4** - Web scraping
-- **Selenium** - Sites dinâmicos
-- **FastAPI** - Dashboard web
-- **SQLite** - Banco de dados
-- **Requests** - Requisições HTTP
-- **Schedule** - Agendamento de tarefas
-
-## Instalação
-
-1. Clone o repositório:
-```bash
-git clone <repository-url>
-cd scraping
-```
-
-2. Instale as dependências:
+### 2. Instale as dependências
 ```bash
 pip install -r requirements.txt
 ```
 
-3. Configure o arquivo `config/settings.json` com suas preferências
-
-4. Execute o sistema:
-```bash
-python main.py
-```
-
-## Configuração
-
-Edite o arquivo `config/settings.json` para:
-- Adicionar sites para monitorar
-- Configurar notificações por email
-- Definir palavras-chave de busca
-- Ajustar intervalos de verificação
-
-## Uso
-
-### Executar o scraper uma vez:
+### 3. Execute o monitoramento/scraping
 ```bash
 python main.py --run-once
 ```
 
-### Iniciar monitoramento contínuo:
+### 4. Inicie o dashboard
 ```bash
-python main.py --monitor
+python dashboard_stable.py
+# ou
+python start_stable_dashboard.bat
+```
+Acesse: http://localhost:8004
+
+### 5. Teste as APIs
+- Analytics: http://localhost:8004/api/v2/analytics
+- Alertas: http://localhost:8004/api/v2/alerts
+
+## Docker (opcional)
+```bash
+docker build -t deal-finder .
+docker run -p 8004:8004 deal-finder
 ```
 
-### Abrir dashboard web:
-```bash
-python main.py --dashboard
-```
-Acesse: http://localhost:8000
+## Troubleshooting
+- Se não aparecerem ofertas, execute o scraping (`main.py --run-once`)
+- Se a tela de analytics não carregar, veja o console do navegador (F12)
+- Para problemas de porta, altere a porta no script de inicialização
 
-## Contribuição
+## Melhorias Sugeridas
+- Adicionar autenticação no dashboard
+- Migrar para PostgreSQL para grandes volumes
+- Implementar fila de tarefas para scraping
+- Melhorar responsividade e acessibilidade do frontend
 
-1. Fork o projeto
-2. Crie uma branch para sua feature
-3. Commit suas mudanças
-4. Push para a branch
-5. Abra um Pull Request
+---
 
-## Licença
-
-Este projeto está sob a licença MIT.
+Desenvolvido por Lucas - 2025

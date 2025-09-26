@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deal Finder Dashboard v2.0</title>
+    
+    <!-- CSS Frameworks -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    
+    <!-- React para componentes interativos -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        :root {
+            --primary-color: #667eea;
+            --secondary-color: #764ba2;
+            --success-color: #48bb78;
+            --warning-color: #ed8936;
+            --danger-color: #f56565;
+            --dark-color: #2d3748;
+            --light-bg: #f7fafc;
+            --card-shadow: 0 4px 6px rgba(0, 0, 0, 0.07);
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        .dashboard-container {
+            background: white;
+            border-radius: 20px;
+            padding: 0;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            background: linear-gradient(180deg, #2d3748 0%, #4a5568 100%);
+            color: white;
+            min-height: 600px;
+            padding: 2rem;
+        }
+        
+        .sidebar .nav-link {
+            color: rgba(255, 255, 255, 0.8);
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+            transition: all 0.3s ease;
+        }
+        
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            transform: translateX(5px);
+        }
+        
+        .main-content {
+            background: var(--light-bg);
+            padding: 2rem;
+            min-height: 600px;
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: var(--card-shadow);
+            border-left: 4px solid var(--primary-color);
+            transition: transform 0.2s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: var(--primary-color);
+        }
+        
+        .stat-label {
+            color: #64748b;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: var(--card-shadow);
+            margin-top: 1rem;
+        }
+        
+        .deal-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: var(--card-shadow);
+            transition: all 0.2s ease;
+            border-left: 4px solid transparent;
+        }
+        
+        .deal-card:hover {
+            transform: translateX(5px);
+            border-left-color: var(--success-color);
+        }
+        
+        .discount-badge {
+            background: linear-gradient(45deg, var(--success-color), #68d391);
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+        
+        .site-badge {
+            background: var(--primary-color);
+            color: white;
+            padding: 0.25rem 0.5rem;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        
+        .price-display {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--success-color);
+        }
+        
+        .original-price {
+            text-decoration: line-through;
+            color: #94a3b8;
+            font-size: 0.875rem;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            border: none;
+            border-radius: 10px;
+            padding: 0.5rem 1.5rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .filter-section {
+            background: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 1rem;
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(102, 126, 234, 0.3);
+            border-radius: 50%;
+            border-top-color: var(--primary-color);
+            animation: spin 1s ease-in-out infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 0.5rem;
+        }
+        
+        .status-online { background: var(--success-color); }
+        .status-offline { background: var(--danger-color); }
+        .status-warning { background: var(--warning-color); }
+        
+        .real-time-indicator {
+            background: var(--success-color);
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .modal-content {
+            border-radius: 15px;
+            border: none;
+        }
+        
+        .modal-header {
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            border-radius: 15px 15px 0 0;
+        }
+        
+        .search-container {
+            position: relative;
+        }
+        
+        .search-input {
+            border-radius: 25px;
+            padding-left: 3rem;
+            border: 2px solid #e2e8f0;
+            transition: all 0.3s ease;
+        }
+        
+        .search-input:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .search-icon {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container-fluid">
+        <div class="dashboard-container">
+            <div class="row g-0">
+                <!-- Sidebar -->
+                <div class="col-md-3 sidebar">
+                    <div class="text-center mb-4">
+                        <h4><i class="fas fa-chart-line me-2"></i>Deal Finder</h4>
+                        <small class="text-muted">Dashboard v2.0</small>
+                        <div class="mt-2">
+                            <span class="real-time-indicator">
+                                <i class="fas fa-wifi me-1"></i>Tempo Real
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <nav class="nav flex-column">
+                        <a href="#" class="nav-link active" data-section="dashboard">
+                            <i class="fas fa-tachometer-alt me-2"></i>Dashboard
+                        </a>
+                        <a href="#" class="nav-link" data-section="deals">
+                            <i class="fas fa-fire me-2"></i>Ofertas
+                        </a>
+                        <a href="#" class="nav-link" data-section="analytics">
+                            <i class="fas fa-chart-bar me-2"></i>Analytics
+                        </a>
+                        <a href="#" class="nav-link" data-section="alerts">
+                            <i class="fas fa-bell me-2"></i>Alertas
+                        </a>
+                        <a href="#" class="nav-link" data-section="settings">
+                            <i class="fas fa-cog me-2"></i>Configurações
+                        </a>
+                    </nav>
+                    
+                    <div class="mt-4 pt-4 border-top border-secondary">
+                        <div class="d-flex align-items-center">
+                            <span class="status-indicator status-online"></span>
+                            <small>Sistema Online</small>
+                        </div>
+                        <div class="mt-2">
+                            <small class="text-muted">Última atualização:</small><br>
+                            <small id="last-update">Carregando...</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Main Content -->
+                <div class="col-md-9 main-content">
+                    <!-- Dashboard Section -->
+                    <div id="dashboard-section" class="content-section">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2><i class="fas fa-tachometer-alt me-2"></i>Dashboard Principal</h2>
+                            <button class="btn btn-primary" onclick="refreshData()">
+                                <i class="fas fa-sync-alt me-1"></i>Atualizar
+                            </button>
+                        </div>
+                        
+                        <!-- Stats Cards -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-3">
+                                <div class="stat-card">
+                                    <div class="stat-label">Ofertas Hoje</div>
+                                    <div class="stat-number" id="deals-today">-</div>
+                                    <small class="text-success">
+                                        <i class="fas fa-arrow-up me-1"></i>+12% vs ontem
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="stat-card">
+                                    <div class="stat-label">Desconto Médio</div>
+                                    <div class="stat-number" id="avg-discount">-</div>
+                                    <small class="text-info">
+                                        <i class="fas fa-percentage me-1"></i>Últimas 24h
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="stat-card">
+                                    <div class="stat-label">Melhor Oferta</div>
+                                    <div class="stat-number" id="best-deal">-</div>
+                                    <small class="text-warning">
+                                        <i class="fas fa-fire me-1"></i>Hoje
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="stat-card">
+                                    <div class="stat-label">Sites Ativos</div>
+                                    <div class="stat-number" id="active-sites">-</div>
+                                    <small class="text-primary">
+                                        <i class="fas fa-globe me-1"></i>Monitorados
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Charts -->
+                        <div class="row">
+                            <div class="col-md-8">
+                                <div class="chart-container">
+                                    <h5><i class="fas fa-chart-line me-2"></i>Tendência de Ofertas (7 dias)</h5>
+                                    <canvas id="trendsChart" style="max-height: 300px;"></canvas>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="chart-container">
+                                    <h5><i class="fas fa-chart-pie me-2"></i>Por Site</h5>
+                                    <canvas id="sitesChart" style="max-height: 300px;"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Recent Deals -->
+                        <div class="chart-container mt-3">
+                            <h5><i class="fas fa-fire me-2"></i>Últimas Ofertas</h5>
+                            <div id="recent-deals">
+                                <div class="text-center py-4">
+                                    <div class="loading-spinner"></div>
+                                    <p class="mt-2 text-muted">Carregando ofertas...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Deals Section -->
+                    <div id="deals-section" class="content-section d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2><i class="fas fa-fire me-2"></i>Explorar Ofertas</h2>
+                            <div class="search-container">
+                                <i class="fas fa-search search-icon"></i>
+                                <input type="text" class="form-control search-input" placeholder="Buscar produtos..." id="search-input">
+                            </div>
+                        </div>
+                        
+                        <!-- Filters -->
+                        <div class="filter-section">
+                            <h6><i class="fas fa-filter me-2"></i>Filtros</h6>
+                            <div class="row g-3">
+                                <div class="col-md-2">
+                                    <select class="form-select" id="site-filter">
+                                        <option value="">Todos os Sites</option>
+                                        <option value="amazon">Amazon</option>
+                                        <option value="mercadolivre">Mercado Livre</option>
+                                        <option value="magazineluiza">Magazine Luiza</option>
+                                        <option value="casasbahia">Casas Bahia</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control" placeholder="Preço mín." id="min-price">
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control" placeholder="Preço máx." id="max-price">
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control" placeholder="Desconto mín. %" id="min-discount">
+                                </div>
+                                <div class="col-md-2">
+                                    <select class="form-select" id="sort-filter">
+                                        <option value="discount">Maior Desconto</option>
+                                        <option value="price">Menor Preço</option>
+                                        <option value="date">Mais Recentes</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-primary w-100" onclick="applyFilters()">
+                                        <i class="fas fa-search me-1"></i>Filtrar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Deals Grid -->
+                        <div id="deals-grid">
+                            <div class="text-center py-4">
+                                <div class="loading-spinner"></div>
+                                <p class="mt-2 text-muted">Carregando ofertas...</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Analytics Section -->
+                    <div id="analytics-section" class="content-section d-none">
+                        <h2><i class="fas fa-chart-bar me-2"></i>Analytics Avançadas</h2>
+                        
+                        <div class="row mt-4">
+                            <div class="col-md-6">
+                                <div class="chart-container">
+                                    <h5>Categorias Mais Populares</h5>
+                                    <canvas id="categoriesChart"></canvas>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="chart-container">
+                                    <h5>Performance por Site</h5>
+                                    <canvas id="performanceChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-container mt-3">
+                            <h5>Top 10 Melhores Ofertas da Semana</h5>
+                            <div id="top-deals-table">
+                                <div class="text-center py-4">
+                                    <div class="loading-spinner"></div>
+                                    <p class="mt-2 text-muted">Carregando dados...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Alerts Section -->
+                    <div id="alerts-section" class="content-section d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2><i class="fas fa-bell me-2"></i>Sistema de Alertas</h2>
+                            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newAlertModal">
+                                <i class="fas fa-plus me-1"></i>Novo Alerta
+                            </button>
+                        </div>
+                        
+                        <div id="alerts-content">
+                            <div class="text-center py-4">
+                                <div class="loading-spinner"></div>
+                                <p class="mt-2 text-muted">Carregando alertas...</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Settings Section -->
+                    <div id="settings-section" class="content-section d-none">
+                        <h2><i class="fas fa-cog me-2"></i>Configurações do Sistema</h2>
+                        
+                        <div class="chart-container mt-4">
+                            <h5>Status do Sistema</h5>
+                            <div id="system-status">
+                                <div class="text-center py-4">
+                                    <div class="loading-spinner"></div>
+                                    <p class="mt-2 text-muted">Carregando status...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal para Novo Alerta -->
+    <div class="modal fade" id="newAlertModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-bell me-2"></i>Criar Novo Alerta</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="alert-form">
+                        <div class="mb-3">
+                            <label for="alert-name" class="form-label">Nome do Alerta</label>
+                            <input type="text" class="form-control" id="alert-name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="alert-keywords" class="form-label">Palavras-chave (separadas por vírgula)</label>
+                            <input type="text" class="form-control" id="alert-keywords" placeholder="smartphone, samsung, notebook">
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label for="alert-max-price" class="form-label">Preço Máximo</label>
+                                <input type="number" class="form-control" id="alert-max-price" step="0.01">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="alert-min-discount" class="form-label">Desconto Mínimo (%)</label>
+                                <input type="number" class="form-control" id="alert-min-discount" step="0.1">
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="createAlert()">Criar Alerta</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/dashboard.js"></script>
+</body>
+</html>
